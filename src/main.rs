@@ -20,7 +20,7 @@ struct EmpdArgs {
     #[arg(short, long)]
     delete_if_empty: bool,
     /// Path to test
-    #[arg(index = 1_usize)]
+    #[arg(index = 1_usize, default_value = ".")]
     path: String,
 }
 
