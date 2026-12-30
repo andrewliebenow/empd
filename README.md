@@ -19,7 +19,7 @@ If the `-d`/`--delete-if-empty` flag is used, the file, directory, or symbolic l
 
 (Actual terminal output is colorized.)
 
-```Shell
+```
 ❯ empd --help
 Checks if a directory or file is empty, or if a symbolic link points to a path that does not exist. Only supports UTF-8 paths
 
@@ -34,20 +34,20 @@ Options:
   -V, --version          Print version
 ```
 
-```Shell
+```
 ❯ cd /mnt && empd .
 Canonicalized input path "." to "/mnt"
  🗙  Path "/mnt" is a non-empty directory (directories: 24, files: 0, symlinks: 0, total items: 24)
 Exiting with non-zero exit code 31
 ```
 
-```Shell
+```
 ❯ sudo touch /blankfile && cd / && empd blankfile
 Canonicalized input path "blankfile" to "/blankfile"
  ✔  Path "/blankfile" is an empty file
 ```
 
-```Shell
+```
 ❯ ln -s ./does-not-exist ./new-symbolic-link && empd ./new-symbolic-link
 Could not canonicalize input path "./new-symbolic-link" because it or the file it resolves to does not exist
  ✔  Path "./new-symbolic-link" (non-canonicalized) is a symbolic link to non-existent file "./does-not-exist" (non-canonicalized)
@@ -55,4 +55,10 @@ Could not canonicalize input path "./new-symbolic-link" because it or the file i
 
 ## License
 
-MIT License, see <a href="LICENSE">LICENSE</a> file
+Author: Andrew Liebenow
+
+Licensed under the MIT License, see <a href="./LICENSE">./LICENSE</a>.
+
+`empd` depends on libraries written by other authors. See <a href="./Cargo.toml">./Cargo.toml</a> for its direct (i.e. non-transitive) dependencies.
+
+Note that all dependencies of `empd` (direct _and_ transitive) are permissively licensed (not copyleft).

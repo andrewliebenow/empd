@@ -1,16 +1,18 @@
-#![deny(clippy::all)]
-#![warn(clippy::pedantic)]
-
 use anyhow::Context;
 use clap::Parser;
 use owo_colors::OwoColorize;
 use std::{
     env,
-    fs::{self},
+    fmt::Display,
+    fs,
     io::{self, ErrorKind},
     path::Path,
 };
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt};
+
+#[cfg(feature = "dlmalloc")]
+#[global_allocator]
+static GLOBAL_DLMALLOC: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
 
 /// Checks if a directory or file is empty, or if a symbolic link points to a path that does not exist. Only supports UTF-8 paths.
 #[derive(Parser)]
@@ -24,19 +26,17 @@ struct EmpdArgs {
     path: String,
 }
 
-const CHECK_MARK: &str = "✔️";
-const X: &str = "🗙";
+const CHECK_MARK: &str = "\u{2714}\u{fe0f}";
+const X: &str = "\u{1f5d9}";
 
 fn main() -> Result<(), i32> {
     // TODO
-    env::set_var("RUST_BACKTRACE", "1");
-    // TODO
-    env::set_var("RUST_LOG", "debug");
+    // SAFETY: TODO
+    unsafe {
+        env::set_var("RUST_BACKTRACE", "1");
+    }
 
-    tracing_subscriber::registry()
-        .with(EnvFilter::from_default_env())
-        .with(tracing_subscriber::fmt::layer().pretty())
-        .init();
+    tracing_subscriber::registry().with(fmt::layer()).init();
 
     let result = start();
 
@@ -53,7 +53,7 @@ fn main() -> Result<(), i32> {
     }
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines, reason = "Unimportant")]
 fn start() -> anyhow::Result<Result<(), i32>> {
     let EmpdArgs {
         delete_if_empty,
@@ -69,24 +69,30 @@ fn start() -> anyhow::Result<Result<(), i32>> {
     let symlink_metadata_result = fs::symlink_metadata(path_path);
 
     let result = match symlink_metadata_result {
-        Err(er) => match er.kind() {
-            ErrorKind::NotFound => {
-                eprintln!("Path \"{}\" does not exist", path_path_str.bold());
+        Err(er) => {
+            #[expect(clippy::wildcard_enum_match_arm, reason = "Unimportant")]
+            {
+                match er.kind() {
+                    ErrorKind::NotFound => {
+                        eprintln!("Path \"{}\" does not exist", path_path_str.bold());
 
-                Err(11_i32)
-            }
-            ErrorKind::PermissionDenied => {
-                eprintln!("Permission to path \"{}\" was denied", path_path_str.bold());
+                        Err(11_i32)
+                    }
+                    ErrorKind::PermissionDenied => {
+                        eprintln!("Permission to path \"{}\" was denied", path_path_str.bold());
 
-                Err(12_i32)
+                        Err(12_i32)
+                    }
+
+                    _ => {
+                        anyhow::bail!(er);
+                    }
+                }
             }
-            _ => {
-                anyhow::bail!(er);
-            }
-        },
+        }
         Ok(me) => {
             match me {
-                me if me.is_dir() => {
+                met if met.is_dir() => {
                     let canonicalize_result = canonicalize(path_path_str, path_path)?
                         .context("Could not canonicalize directory path")?;
 
@@ -103,14 +109,15 @@ fn start() -> anyhow::Result<Result<(), i32>> {
                             .file_type()
                             .context("Could not get the directory entry's file type")?;
 
+                        #[expect(clippy::filetype_is_file, reason = "Intentional")]
                         match fi {
-                            fi if fi.is_dir() => {
+                            fil if fil.is_dir() => {
                                 directories += 1_u32;
                             }
-                            fi if fi.is_file() => {
+                            fil if fil.is_file() => {
                                 files += 1_u32;
                             }
-                            fi if fi.is_symlink() => {
+                            fil if fil.is_symlink() => {
                                 symlinks += 1_u32;
                             }
                             _ => {
@@ -175,11 +182,11 @@ fn start() -> anyhow::Result<Result<(), i32>> {
                         }
                     }
                 }
-                me if me.is_file() => {
+                met if met.is_file() => {
                     let canonicalize_result = canonicalize(path_path_str, path_path)?
                         .context("Could not canonicalize file path")?;
 
-                    let len = me.len();
+                    let len = met.len();
 
                     if len > 0_u64 {
                         println!(
@@ -227,7 +234,7 @@ fn start() -> anyhow::Result<Result<(), i32>> {
                         }
                     }
                 }
-                me if me.is_symlink() => {
+                met if met.is_symlink() => {
                     let link_path_buf = path_path
                         .read_link()
                         .context("Could not read symbolic link")?;
@@ -238,7 +245,7 @@ fn start() -> anyhow::Result<Result<(), i32>> {
 
                     let canonicalize_result = canonicalize(path_path_str, path_path)?;
 
-                    #[allow(clippy::single_match_else)]
+                    #[expect(clippy::single_match_else, reason = "Unimportant")]
                     {
                         match canonicalize_result {
                             Some(st) => {
@@ -308,7 +315,7 @@ fn start() -> anyhow::Result<Result<(), i32>> {
     Ok(result)
 }
 
-fn bold_if_greater_than_zero(input: u32) -> String {
+fn bold_if_greater_than_zero(input: u32) -> impl Display {
     if input > 0_u32 {
         input.bold().to_string()
     } else {
@@ -333,19 +340,24 @@ fn canonicalize(path_str: &str, path_path: &Path) -> anyhow::Result<Option<Strin
 
             Some(path_buf_str.to_owned())
         }
-        Err(er) => match er.kind() {
-            ErrorKind::NotFound => {
-                eprintln!(
-                        "Could not canonicalize input path \"{}\" because it or the file it resolves to does not exist",
-                        path_str.bold()
-                    );
+        Err(er) => {
+            #[expect(clippy::wildcard_enum_match_arm, reason = "Unimportant")]
+            {
+                match er.kind() {
+                    ErrorKind::NotFound => {
+                        eprintln!(
+                            "Could not canonicalize input path \"{}\" because it or the file it resolves to does not exist",
+                            path_str.bold()
+                        );
 
-                None
+                        None
+                    }
+                    _ => {
+                        anyhow::bail!(er);
+                    }
+                }
             }
-            _ => {
-                anyhow::bail!(er);
-            }
-        },
+        }
     };
 
     Ok(option)
